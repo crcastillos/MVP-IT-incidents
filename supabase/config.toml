@@ -1,0 +1,25 @@
+project_id = "mvp-it-incidents-local"
+[api]
+enabled = true
+port = 55493
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+[db]
+port = 55494
+shadow_port = 55495
+major_version = 17
+[db.seed]
+enabled = false
+[studio]
+port = 55496
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+enable_signup = false
+[auth.email]
+enable_signup = false
+enable_confirmations = true
+[storage]
+enabled = true
+file_size_limit = "12MiB"
+

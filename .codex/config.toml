@@ -1,0 +1,2 @@
+[mcp_servers.supabase-incidents]
+url = "https://mcp.supabase.com/mcp?project_ref=gbarojigdepcxamqadoi&read_only=true&features=database,docs"
