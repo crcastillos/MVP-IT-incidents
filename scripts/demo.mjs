@@ -15,11 +15,21 @@ try {
   const url = new URL(endpoint)
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   const isDemo = url.origin === 'https://gbarojigdepcxamqadoi.supabase.co' && process.argv.includes('--remote-demo')
-  if (!(isLocal || isDemo) || !key || users.some((user) => !user.password || user.password.length < 12)) {
-    throw new DemoError('Verifica el proyecto, la clave de servidor y las dos contraseñas de al menos 12 caracteres.')
+  if (!(isLocal || isDemo) || !key || users.some((user) => !user.password)) {
+    throw new DemoError('Verifica el proyecto, la clave de servidor y las contraseñas acordadas.')
   }
-  if (users[0].password === users[1].password) throw new DemoError('Usa una contraseña distinta para cada cuenta.')
-  const client = createClient(url.origin, key, { auth: { autoRefreshToken: false, persistSession: false } })
+  const authOptions = { autoRefreshToken: false, persistSession: false }
+  const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  if (isDemo) {
+    if (!publishable) throw new DemoError('Falta la clave publicable del proyecto demo.')
+    const settings = await fetch(url.origin + '/auth/v1/settings', {
+      headers: { apikey: publishable }, redirect: 'error', signal: AbortSignal.timeout(10000),
+    })
+    if (!settings.ok || (await settings.json()).disable_signup !== true) {
+      throw new DemoError('Verifica la clave publicable y que el registro público esté desactivado.')
+    }
+  }
+  const client = createClient(url.origin, key, { auth: authOptions })
   async function findExisting(email) {
     for (let page = 1; ; page++) {
       const { data, error } = await client.auth.admin.listUsers({ page, perPage: 100 })
@@ -35,6 +45,7 @@ try {
       user = await findExisting(email)
       if (!user?.email_confirmed_at) throw new DemoError('La cuenta demo existente requiere revisión manual.')
     }
+    if (error?.code === 'weak_password') throw new DemoError('Supabase rechazó la contraseña según la política del proyecto.')
     if (!user) throw new DemoError('No se pudo provisionar una cuenta demo.')
     const existing = await client.from('profiles').select('role,contact_id').eq('id', user.id).maybeSingle()
     if (existing.error) throw new DemoError('No se pudo verificar el perfil demo. Revisa la migración.')
@@ -45,7 +56,24 @@ try {
       const { error: profileError } = await client.from('profiles').insert({ id: user.id, ...profile })
       if (profileError) throw new DemoError('No se pudo vincular el perfil demo. Revisa la migración.')
     }
+    if (publishable) {
+      const scopedClient = createClient(url.origin, publishable, { auth: authOptions })
+      const signIn = await scopedClient.auth.signInWithPassword({ email, password })
+      if (signIn.error || signIn.data.user?.id !== user.id) {
+        throw new DemoError('No se pudo comprobar el inicio de sesión de ' + email + '. Revisa la contraseña acordada.')
+      }
+      const signedProfile = await scopedClient.from('profiles').select('role,contact_id').eq('id', user.id).single()
+      await scopedClient.auth.signOut({ scope: 'local' })
+      if (signedProfile.error || signedProfile.data.role !== profile.role || signedProfile.data.contact_id !== profile.contact_id) {
+        throw new DemoError('El perfil no quedó disponible al iniciar sesión con ' + email + '.')
+      }
+      console.log('Inicio de sesión y perfil verificados: ' + email)
+    }
     console.log('Cuenta demo lista para acceso restringido: ' + email)
+  }
+  if (isDemo && process.argv.includes('--verify')) {
+    const { verifyRemote } = await import('./verify-remote.mjs')
+    await verifyRemote({ url: url.origin, publishable, users })
   }
 } catch (error) {
   console.error(error instanceof DemoError ? error.message : 'Revisa la configuración de Supabase.')

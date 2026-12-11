@@ -115,6 +115,7 @@ language sql stable security definer set search_path = '' as $$
   )
 $$;
 
+alter table private.incident_counters enable row level security;
 alter table public.companies enable row level security;
 alter table public.assets enable row level security;
 alter table public.contacts enable row level security;
