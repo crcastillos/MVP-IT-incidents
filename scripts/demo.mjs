@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 
+class DemoError extends Error {}
+
 const endpoint = process.env.NEXT_PUBLIC_SUPABASE_URL
 const key = process.env.SUPABASE_SECRET_KEY
 const users = [
@@ -14,14 +16,14 @@ try {
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   const isDemo = url.origin === 'https://gbarojigdepcxamqadoi.supabase.co' && process.argv.includes('--remote-demo')
   if (!(isLocal || isDemo) || !key || users.some((user) => !user.password || user.password.length < 12)) {
-    throw new Error('Verifica el proyecto, la clave de servidor y las dos contraseñas de al menos 12 caracteres.')
+    throw new DemoError('Verifica el proyecto, la clave de servidor y las dos contraseñas de al menos 12 caracteres.')
   }
-  if (users[0].password === users[1].password) throw new Error('Usa una contraseña distinta para cada cuenta.')
+  if (users[0].password === users[1].password) throw new DemoError('Usa una contraseña distinta para cada cuenta.')
   const client = createClient(url.origin, key, { auth: { autoRefreshToken: false, persistSession: false } })
   async function findExisting(email) {
     for (let page = 1; ; page++) {
       const { data, error } = await client.auth.admin.listUsers({ page, perPage: 100 })
-      if (error) throw new Error('No se pudo verificar una cuenta demo existente.')
+      if (error) throw new DemoError('No se pudo verificar una cuenta demo existente.')
       const found = data.users.find((user) => user.email?.toLowerCase() === email)
       if (found || data.users.length < 100) return found
     }
@@ -31,21 +33,21 @@ try {
     let user = data.user
     if (error && ['email_exists', 'user_already_exists'].includes(error.code)) {
       user = await findExisting(email)
-      if (!user?.email_confirmed_at) throw new Error('La cuenta demo existente requiere revisión manual.')
+      if (!user?.email_confirmed_at) throw new DemoError('La cuenta demo existente requiere revisión manual.')
     }
-    if (!user) throw new Error('No se pudo provisionar una cuenta demo.')
+    if (!user) throw new DemoError('No se pudo provisionar una cuenta demo.')
     const existing = await client.from('profiles').select('role,contact_id').eq('id', user.id).maybeSingle()
-    if (existing.error) throw new Error('No se pudo verificar el perfil demo. Revisa la migración.')
+    if (existing.error) throw new DemoError('No se pudo verificar el perfil demo. Revisa la migración.')
     if (existing.data && (existing.data.role !== profile.role || existing.data.contact_id !== profile.contact_id)) {
-      throw new Error('Un perfil demo existente tiene otro alcance. Revísalo antes de continuar.')
+      throw new DemoError('Un perfil demo existente tiene otro alcance. Revísalo antes de continuar.')
     }
     if (!existing.data) {
       const { error: profileError } = await client.from('profiles').insert({ id: user.id, ...profile })
-      if (profileError) throw new Error('No se pudo vincular el perfil demo. Revisa la migración.')
+      if (profileError) throw new DemoError('No se pudo vincular el perfil demo. Revisa la migración.')
     }
     console.log('Cuenta demo lista para acceso restringido: ' + email)
   }
 } catch (error) {
-  console.error(error instanceof Error && !error.message.includes('http') ? error.message : 'Revisa la configuración de Supabase.')
+  console.error(error instanceof DemoError ? error.message : 'Revisa la configuración de Supabase.')
   process.exitCode = 1
 }

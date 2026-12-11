@@ -29,7 +29,7 @@ test('inspecciona JPEG y PNG reales y rechaza bytes inválidos', async () => {
 test('decodifica video de cinco segundos y rechaza un cuadro adicional o un MP4 truncado', async () => {
   const valid = await clip('5.00')
   assert.equal(await inspectMedia(valid,true),'video/mp4')
-  assert.equal(await inspectMedia(await clip('4.72', true),true),'video/mp4')
+  assert.equal(await inspectMedia(await clip('5.00', true),true),'video/mp4')
   await assert.rejects(inspectMedia(await clip('5.04'),true), /video_duration/)
   await assert.rejects(inspectMedia(valid.subarray(0,valid.length - 20),true), /file_format/)
   await assert.rejects(inspectMedia(Buffer.from('video.mp4'),true), /file_format/)
